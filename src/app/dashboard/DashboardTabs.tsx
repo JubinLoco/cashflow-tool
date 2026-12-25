@@ -9,6 +9,7 @@ const TABS = [
   { href: "/dashboard/monthly", label: "Monthly P&L and equity" },
   { href: "/dashboard/battery-recycling", label: "Battery recycling" },
   { href: "/dashboard/it-solutions", label: "IT solutions" },
+  { href: "/dashboard/settings", label: "Settings" },
 ];
 
 export default function DashboardTabs() {

@@ -83,7 +83,7 @@ export default function BatteryRecyclingPage() {
         </p>
         {models.length === 0 ? (
           <p className="text-sm text-zinc-500">
-            No battery articles detected yet — run a sync (Dashboard → Cashflow → Sync now) first.
+            No battery articles detected yet — run a sync (Economy → Cashflow → Sync now) first.
           </p>
         ) : (
           <div className="max-h-96 overflow-y-auto text-sm">

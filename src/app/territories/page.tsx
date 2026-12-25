@@ -50,7 +50,7 @@ export default async function TerritoriesPage() {
   return (
     <div className="min-h-screen max-w-[1600px] mx-auto w-full px-6 py-6">
       <header className="mb-6">
-        <h1 className="text-2xl font-semibold text-[var(--text-primary)]">DSEG Territories</h1>
+        <h1 className="text-2xl font-semibold text-[var(--text-primary)]">Market study</h1>
         <p className="text-sm text-[var(--text-secondary)] mt-1">
           {roster.player.name}&apos;s settlements vs. {roster.empires.length} competing distributor empires, across
           Sweden&apos;s {geojson.features.length} provinces. Trailing-12-month DSEG turnover:{" "}

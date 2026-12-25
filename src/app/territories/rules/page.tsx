@@ -28,7 +28,7 @@ export default async function TerritoriesRulesPage() {
       <header>
         <h1 className="text-2xl font-semibold text-[var(--text-primary)]">How to Play</h1>
         <p className="text-sm text-[var(--text-secondary)] mt-2">
-          DSEG Territories turns real market and account data into a Catan-style territory contest between
+          The market study turns real market and account data into a Catan-style territory contest between
           distributors. It&apos;s a lens for a real strategic question: where should we focus, and what do we need to
           offer beyond price to win and keep the best accounts?
         </p>

@@ -1,12 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import type { Role } from "@/lib/auth/role";
 
 export default function NavBar({ role }: { role: Role }) {
   const router = useRouter();
+  const pathname = usePathname();
 
   async function handleSignOut() {
     const supabase = createClient();
@@ -15,36 +16,28 @@ export default function NavBar({ role }: { role: Role }) {
     router.refresh();
   }
 
+  // `section` is the path prefix that marks a tab as the current one.
+  const tabs = [
+    { href: role === "admin" ? "/dashboard/cashflow" : "/dashboard/weekly", section: "/dashboard", label: "Economy" },
+    { href: "/territories", section: "/territories", label: "Market study" },
+    ...(role === "admin" ? [{ href: "/super-admin", section: "/super-admin", label: "Super admin settings" }] : []),
+  ];
+
   return (
-    <nav className="flex gap-4 items-center p-4 border-b text-sm">
-      {role === "admin" ? (
-        <>
-          <Link className="underline" href="/">
-            Home
+    <nav className="flex gap-6 items-center px-4 border-b text-sm">
+      {tabs.map((tab) => {
+        const active = pathname.startsWith(tab.section);
+        return (
+          <Link
+            key={tab.section}
+            href={tab.href}
+            aria-current={active ? "page" : undefined}
+            className={`py-4 -mb-px border-b-2 ${active ? "border-foreground font-semibold" : "border-transparent text-zinc-500"}`}
+          >
+            {tab.label}
           </Link>
-          <a className="underline" href="/forecast">
-            Forecast
-          </a>
-          <a className="underline" href="/dashboard/cashflow">
-            Dashboard
-          </a>
-          <a className="underline" href="/settings">
-            Settings
-          </a>
-          <a className="underline" href="/territories">
-            Territories
-          </a>
-        </>
-      ) : (
-        <>
-          <a className="underline" href="/dashboard/weekly">
-            Home
-          </a>
-          <a className="underline" href="/territories">
-            Territories
-          </a>
-        </>
-      )}
+        );
+      })}
       <button onClick={handleSignOut} className="underline ml-auto">
         Sign out
       </button>
