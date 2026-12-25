@@ -8,16 +8,17 @@ type Props = {
   categoryField: "product_line" | "category";
   categoryOptions?: string[];
   onAdded?: () => void;
+  initialDate?: string;
 };
 
-export default function ForecastSection({ title, apiBase, categoryField, categoryOptions, onAdded }: Props) {
+export default function ForecastSection({ title, apiBase, categoryField, categoryOptions, onAdded, initialDate = "" }: Props) {
   const [description, setDescription] = useState("");
   const [category, setCategory] = useState(categoryOptions?.[0] ?? "");
   const [amount, setAmount] = useState("");
   const [marginPct, setMarginPct] = useState("");
   const [isRecurring, setIsRecurring] = useState(false);
-  const [date, setDate] = useState("");
-  const [startDate, setStartDate] = useState("");
+  const [date, setDate] = useState(initialDate);
+  const [startDate, setStartDate] = useState(initialDate);
   const [endDate, setEndDate] = useState("");
   const [unit, setUnit] = useState<"day" | "week" | "month">("month");
   const [interval, setInterval] = useState("1");

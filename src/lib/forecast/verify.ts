@@ -7,6 +7,7 @@ import {
   deriveTaxFlows,
   deriveMaterialCostFlows,
 } from "@/lib/dashboard/derivedForecast";
+import { loadPlannedDates } from "@/lib/dashboard/plannedDates";
 
 export type VerificationRow = {
   id: string | null;
@@ -77,6 +78,9 @@ export async function buildVerificationList(
           .range(from, to),
       );
 
+  // Planned payment dates set in the calendar apply to the purchase side here too.
+  const { dates: planned } = await loadPlannedDates(supabase);
+
   const nameField = invoiceTable === "customer_invoices" ? "customer_name" : "supplier_name";
   const invoiceRows = await fetchAllRows<{
     [key: string]: string | number | boolean | null;
@@ -90,7 +94,7 @@ export async function buildVerificationList(
   }>((from, to) =>
     supabase
       .from(invoiceTable)
-      .select(`id, ${nameField}, total, invoice_date, due_date, paid_date, balance, manual_paid`)
+      .select(`id, fortnox_doc_number, ${nameField}, total, invoice_date, due_date, paid_date, balance, manual_paid`)
       .gte("invoice_date", startDate)
       .lt("invoice_date", endDate)
       .range(from, to),
@@ -116,13 +120,14 @@ export async function buildVerificationList(
       ...deriveMaterialCostFlows(salesForecast, settings, overrides),
     ];
     for (const flow of flows) {
-      if (flow.date < startDate || flow.date >= endDate) continue;
+      const date = planned.get(`derived:${flow.key}`) ?? flow.date;
+      if (date < startDate || date >= endDate) continue;
       derivedRows.push({
         id: flow.key,
         type: "forecast",
         description: flow.description,
         amount: Math.abs(flow.amount),
-        date: flow.date,
+        date,
         secondaryDate: null,
         status: "derived",
         recurringGroupId: null,
@@ -147,7 +152,11 @@ export async function buildVerificationList(
     })),
     ...derivedRows,
     ...invoiceRows.map((r) => {
-      const paymentDate = r.paid_date ?? r.due_date;
+      const plannedDate =
+        !isSales && !r.paid_date && !(r.manual_paid ?? r.balance <= 0)
+          ? planned.get(`supplier:${r.fortnox_doc_number}`)
+          : undefined;
+      const paymentDate = plannedDate ?? r.paid_date ?? r.due_date;
       return {
         id: r.id,
         type: "actual" as const,

@@ -4,6 +4,9 @@ import { useEffect, useState } from "react";
 import BalanceChart from "../BalanceChart";
 import ComparisonChart from "../ComparisonChart";
 import { formatSEK } from "@/lib/format";
+import SyncButton from "../../forecast/SyncButton";
+import CashflowCalendar from "./CashflowCalendar";
+import ForecastLists from "./ForecastLists";
 
 type LineItem = { amount: number; description: string };
 type ProjectionPoint = {
@@ -34,12 +37,16 @@ export default function CashflowDashboardPage() {
   const [projection, setProjection] = useState<Projection | null>(null);
   const [sales, setSales] = useState<MonthlyComparison[]>([]);
   const [purchases, setPurchases] = useState<MonthlyComparison[]>([]);
+  const [view, setView] = useState<"calendar" | "list">("calendar");
+  // Bumped after any edit so the chart, tiles and calendar all reload.
+  const [version, setVersion] = useState(0);
+  const changed = () => setVersion((v) => v + 1);
 
   useEffect(() => {
     fetch(`/api/dashboard/projection?granularity=${granularity}`)
       .then((r) => r.json())
       .then(setProjection);
-  }, [granularity]);
+  }, [granularity, version]);
 
   useEffect(() => {
     fetch("/api/dashboard/forecast-vs-actual")
@@ -54,6 +61,7 @@ export default function CashflowDashboardPage() {
 
   return (
     <>
+      <SyncButton />
       <div className="grid grid-cols-3 gap-4 mb-8">
         <StatTile label="Starting balance" value={projection ? `${formatSEK(projection.startingBalance)} SEK` : "…"} />
         <StatTile
@@ -85,6 +93,27 @@ export default function CashflowDashboardPage() {
           </div>
         </div>
         {projection ? <BalanceChart points={projection.points} thresholds={projection.thresholds} /> : <p>Loading…</p>}
+      </section>
+
+      <section className="mb-10">
+        <div className="flex justify-between items-center mb-3">
+          <h2 className="text-lg font-semibold">Payments</h2>
+          <div className="flex gap-1 text-sm">
+            {(["calendar", "list"] as const).map((v) => (
+              <button
+                key={v}
+                className={`px-2 py-1 rounded ${view === v ? "bg-foreground text-background" : "underline"}`}
+                onClick={() => {
+                  setView(v);
+                  changed();
+                }}
+              >
+                {v === "calendar" ? "Calendar" : "List"}
+              </button>
+            ))}
+          </div>
+        </div>
+        {view === "calendar" ? <CashflowCalendar version={version} onChanged={changed} /> : <ForecastLists onChanged={changed} />}
       </section>
 
       <section className="grid md:grid-cols-2 gap-8">
