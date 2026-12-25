@@ -187,6 +187,32 @@ export default function TerritoriesSettlementsPage() {
           Uploading a new file replaces the entire dataset (Skatteverket republishes full history each time,
           including revisions to past months).
         </p>
+        <div className="text-xs text-[var(--text-secondary)] mb-3 rounded-lg border border-[var(--panel-border)] p-3 space-y-1">
+          <div className="font-medium text-[var(--text-primary)]">File requirements</div>
+          <ul className="list-disc pl-4 space-y-0.5">
+            <li>
+              Header row with these columns (names must match exactly): <code>År och månad</code>,{" "}
+              <code>Kategorier</code>, <code>Län</code>, <code>Antal, st</code>. Other columns are ignored.
+            </li>
+            <li>
+              <strong>Must be broken down by county (Län).</strong> An export with only national totals has no{" "}
+              <code>Län</code> column and is rejected.
+            </li>
+            <li>
+              <code>År och månad</code> like <code>2026M11</code>. <code>Kategorier</code> one of{" "}
+              <code>Installation av solceller</code>, <code>Installation av lagring</code>,{" "}
+              <code>Installation av laddpunkt</code> (other rows are skipped).
+            </li>
+            <li>
+              <code>Antal, st</code> a whole number; spaces as thousands separators (<code>8 045</code>) are fine.
+            </li>
+            <li>Comma-, semicolon- or tab-separated, UTF-8 — detected automatically. Rows with Län = &quot;Uppgift saknas&quot; are skipped.</li>
+          </ul>
+          <div className="pt-1">Example (comma-separated):</div>
+          <pre className="overflow-x-auto rounded bg-[var(--panel-surface)] p-2 text-[11px] leading-relaxed">
+            {`År och månad,Län,Kategorier,"Antal, st"\n2026M11,Stockholms län,Installation av solceller,"1 064"\n2026M11,Skåne län,Installation av lagring,812`}
+          </pre>
+        </div>
         <div className="rounded-lg border border-[var(--panel-border)] p-3 flex flex-wrap items-center gap-3">
           <div className="text-sm text-[var(--text-primary)]">
             {marketSizeInfo && marketSizeInfo.rowCount > 0

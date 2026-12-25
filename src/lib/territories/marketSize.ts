@@ -29,7 +29,7 @@ const NBSP_PATTERN = new RegExp(String.fromCharCode(0x00a0), "g");
 // Minimal RFC4180-ish CSV line splitter -- handles quoted fields (the header's own
 // "Antal, st" column demonstrates this file uses quoting). No embedded newlines inside
 // quoted fields observed in a real export, so splitting by line first is safe.
-function parseCsvLine(line: string): string[] {
+function parseCsvLine(line: string, delimiter = ","): string[] {
   const fields: string[] = [];
   let cur = "";
   let inQuotes = false;
@@ -48,7 +48,7 @@ function parseCsvLine(line: string): string[] {
       }
     } else if (c === '"') {
       inQuotes = true;
-    } else if (c === ",") {
+    } else if (c === delimiter) {
       fields.push(cur);
       cur = "";
     } else {
@@ -61,16 +61,36 @@ function parseCsvLine(line: string): string[] {
 
 export class MarketSizeCsvError extends Error {}
 
+/** Picks the delimiter (tab, semicolon or comma) that occurs most often in the header
+ * line outside quotes. Skatteverket's export is comma-separated with a quoted
+ * "Antal, st" header, but copies pasted from the web table or opened/saved via Excel
+ * come out tab- or semicolon-separated, where "Antal, st" is NOT quoted. */
+function detectDelimiter(headerLine: string): string {
+  const counts: Record<string, number> = { "\t": 0, ";": 0, ",": 0 };
+  let inQuotes = false;
+  for (const c of headerLine) {
+    if (c === '"') inQuotes = !inQuotes;
+    else if (!inQuotes && c in counts) counts[c]++;
+  }
+  return Object.entries(counts).sort((a, b) => b[1] - a[1])[0][0];
+}
+
 /**
- * Parses a raw Skatteverket "grön teknik" export (comma-separated, UTF-8) into rows.
+ * Parses a raw Skatteverket "grön teknik" export into rows. Accepts comma-, semicolon-
+ * or tab-separated text (auto-detected), UTF-8 with or without BOM.
+ *
+ * Required columns: "År och månad" (e.g. 2026M11), "Kategorier", "Län" (province) and
+ * "Antal, st". The export MUST be broken down by county (Län); the national-total
+ * export has no such column and cannot be used.
  * Ported from the standalone scripts/ingest-market-size.mjs CLI tool this replaces --
  * kept here as the single source of truth so both the upload route and any future CLI
  * use share identical parsing logic instead of two copies drifting apart.
  */
 export function parseMarketSizeCsv(text: string): MarketSizeMonthlyRow[] {
-  const lines = text.split(/\r?\n/).filter((l) => l.trim().length > 0);
+  const lines = text.replace(/^﻿/, "").split(/\r?\n/).filter((l) => l.trim().length > 0);
   if (lines.length === 0) throw new MarketSizeCsvError("File is empty");
-  const header = parseCsvLine(lines[0]);
+  const delimiter = detectDelimiter(lines[0]);
+  const header = parseCsvLine(lines[0], delimiter).map((h) => h.trim());
 
   const yearMonthIdx = header.indexOf(COL_YEAR_MONTH);
   const categoryIdx = header.indexOf(COL_CATEGORY);
@@ -79,8 +99,19 @@ export function parseMarketSizeCsv(text: string): MarketSizeMonthlyRow[] {
   const utforareIdx = header.indexOf(COL_UTFORARE);
   const periodIdx = header.indexOf(COL_PERIOD);
 
-  if ([yearMonthIdx, categoryIdx, lanIdx, countIdx].some((i) => i === -1)) {
-    throw new MarketSizeCsvError(`Unexpected header shape, expected columns not found: ${JSON.stringify(header)}`);
+  const missing = [
+    [yearMonthIdx, COL_YEAR_MONTH],
+    [categoryIdx, COL_CATEGORY],
+    [lanIdx, COL_PROVINCE],
+    [countIdx, COL_COUNT],
+  ]
+    .filter(([idx]) => idx === -1)
+    .map(([, name]) => `"${name}"`);
+  if (missing.length > 0) {
+    const hint = lanIdx === -1 ? " The file has no county breakdown -- re-export from Skatteverket with \"Län\" included." : "";
+    throw new MarketSizeCsvError(
+      `Missing required column(s) ${missing.join(", ")}. Columns found: ${header.map((h) => `"${h}"`).join(", ")}.${hint}`,
+    );
   }
 
   const seenUtforareValues = new Set<string>();
@@ -88,7 +119,7 @@ export function parseMarketSizeCsv(text: string): MarketSizeMonthlyRow[] {
   const rows: MarketSizeMonthlyRow[] = [];
 
   for (let i = 1; i < lines.length; i++) {
-    const fields = parseCsvLine(lines[i]);
+    const fields = parseCsvLine(lines[i], delimiter).map((f) => f.trim());
     if (utforareIdx !== -1) seenUtforareValues.add(fields[utforareIdx]);
     if (periodIdx !== -1) seenPeriodValues.add(fields[periodIdx]);
 
