@@ -7,6 +7,7 @@ import { formatSEK } from "@/lib/format";
 import SyncButton from "../../forecast/SyncButton";
 import CashflowCalendar from "./CashflowCalendar";
 import ForecastLists from "./ForecastLists";
+import { addDays, dayLabel, mondayOf } from "./calendarShared";
 
 type LineItem = { amount: number; description: string };
 type ProjectionPoint = {
@@ -41,6 +42,8 @@ export default function CashflowDashboardPage() {
   // Bumped after any edit so the chart, tiles and calendar all reload.
   const [version, setVersion] = useState(0);
   const changed = () => setVersion((v) => v + 1);
+  const [weekStart, setWeekStart] = useState(() => mondayOf(new Date().toISOString().slice(0, 10)));
+  const weekEnd = addDays(weekStart, 6);
 
   useEffect(() => {
     fetch(`/api/dashboard/projection?granularity=${granularity}`)
@@ -92,7 +95,11 @@ export default function CashflowDashboardPage() {
             </button>
           </div>
         </div>
-        {projection ? <BalanceChart points={projection.points} thresholds={projection.thresholds} /> : <p>Loading…</p>}
+        {projection ? <BalanceChart
+            points={projection.points}
+            thresholds={projection.thresholds}
+            highlight={view === "calendar" ? { from: weekStart, to: weekEnd, label: `${dayLabel(weekStart)} – ${dayLabel(weekEnd)}` } : undefined}
+          /> : <p>Loading…</p>}
       </section>
 
       <section className="mb-10">
@@ -113,7 +120,7 @@ export default function CashflowDashboardPage() {
             ))}
           </div>
         </div>
-        {view === "calendar" ? <CashflowCalendar version={version} onChanged={changed} /> : <ForecastLists onChanged={changed} />}
+        {view === "calendar" ? <CashflowCalendar start={weekStart} onStartChange={setWeekStart} version={version} onChanged={changed} /> : <ForecastLists onChanged={changed} />}
       </section>
 
       <section className="grid md:grid-cols-2 gap-8">

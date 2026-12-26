@@ -2,6 +2,8 @@
 
 import { useMemo, useRef, useState } from "react";
 import { SEQUENTIAL_BLUE } from "@/lib/territories/color";
+import type { FoxessMasters } from "@/lib/territories/foxessMasters";
+import BatteryBreakdown from "./BatteryBreakdown";
 
 type MonthRow = {
   province: string;
@@ -27,7 +29,15 @@ const PLOT_H = HEIGHT - MARGIN.top - MARGIN.bottom;
 
 const MONTH_ABBR = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
-export default function MarketSizeChart({ data }: { data: MonthRow[] }) {
+export default function MarketSizeChart({
+  data,
+  masters,
+  currentMonth,
+}: {
+  data: MonthRow[];
+  masters: FoxessMasters;
+  currentMonth: string;
+}) {
   const [category, setCategory] = useState<CategoryId>("solar");
   const [province, setProvince] = useState<string>("__all__");
   const [hoverIndex, setHoverIndex] = useState<number | null>(null);
@@ -52,6 +62,19 @@ export default function MarketSizeChart({ data }: { data: MonthRow[] }) {
         return { ...m, value: rows.reduce((sum, r) => sum + r.count, 0) };
       }),
     [data, months, category, province],
+  );
+
+  // Solar and battery counts per month for the selected county, for the battery breakdown.
+  const installs = useMemo(
+    () =>
+      months.map((m) => {
+        const total = (id: string) =>
+          data
+            .filter((d) => d.year === m.year && d.month === m.month && d.category === id && (province === "__all__" || d.province === province))
+            .reduce((sum, r) => sum + r.count, 0);
+        return { month: m.key, solar: total("solar"), battery: total("battery") };
+      }),
+    [data, months, province],
   );
 
   const maxValue = Math.max(1, ...series.map((s) => s.value));
@@ -106,6 +129,10 @@ export default function MarketSizeChart({ data }: { data: MonthRow[] }) {
         </select>
       </div>
 
+      {category === "battery" ? (
+        <BatteryBreakdown installs={installs} masters={province === "__all__" ? masters : null} currentMonth={currentMonth} />
+      ) : (
+      <>
       <svg
         ref={svgRef}
         viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
@@ -157,6 +184,8 @@ export default function MarketSizeChart({ data }: { data: MonthRow[] }) {
           ? `${MONTH_ABBR[hovered.month - 1]} ${hovered.year}: ${hovered.value.toLocaleString("sv-SE")} ${CATEGORIES.find((c) => c.id === category)?.label.toLowerCase()} installs`
           : "Hover the chart for the exact monthly count."}
       </div>
+      </>
+      )}
     </div>
   );
 }

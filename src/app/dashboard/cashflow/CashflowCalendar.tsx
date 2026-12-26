@@ -57,8 +57,17 @@ const LEVEL_CLASS: Record<string, string> = {
   bankruptcy: "text-red-600",
 };
 
-export default function CashflowCalendar({ version, onChanged }: { version: number; onChanged: () => void }) {
-  const [start, setStart] = useState(() => mondayOf(new Date().toISOString().slice(0, 10)));
+export default function CashflowCalendar({
+  start,
+  onStartChange: setStart,
+  version,
+  onChanged,
+}: {
+  start: string; // first of the seven days shown; owned by the page so the chart can mark it
+  onStartChange: (date: string) => void;
+  version: number;
+  onChanged: () => void;
+}) {
   const [data, setData] = useState<CalendarData | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [showPaid, setShowPaid] = useState(true);

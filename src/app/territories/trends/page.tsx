@@ -1,6 +1,7 @@
 import MarketSizeChart from "@/components/territories/charts/MarketSizeChart";
 import CompetitorFinancialsChart from "@/components/territories/charts/CompetitorFinancialsChart";
 import { readMarketSize } from "@/lib/territories/marketSize";
+import { loadFoxessMasters } from "@/lib/territories/foxessMasters";
 import { splitByTurnoverGap } from "@/lib/territories/competitorFinancials";
 import competitorFinancials from "@/data/territories/competitor-financials.json";
 
@@ -14,7 +15,8 @@ const MONTH_ABBR = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep
 const TURNOVER_CHART_EXCLUDED_IDS = new Set(["ahlsell", "rexel"]);
 
 export default async function TerritoriesTrendsPage() {
-  const { monthly } = await readMarketSize();
+  const [{ monthly }, masters] = await Promise.all([readMarketSize(), loadFoxessMasters()]);
+  const currentMonth = new Date().toISOString().slice(0, 7);
   const comparableCompetitors = competitorFinancials.filter((c) => !TURNOVER_CHART_EXCLUDED_IDS.has(c.id));
   const { high: largerCompetitors, low: smallerCompetitors } = splitByTurnoverGap(comparableCompetitors);
   const earliest = monthly.reduce((min, r) => (r.year * 12 + r.month < min.year * 12 + min.month ? r : min), monthly[0]);
@@ -37,7 +39,7 @@ export default async function TerritoriesTrendsPage() {
         <p className="text-xs text-[var(--text-secondary)] mb-3">
           Monthly new installations claiming the green-tech tax deduction, from Skatteverket data ({rangeLabel}).
         </p>
-        <MarketSizeChart data={monthly} />
+        <MarketSizeChart data={monthly} masters={masters} currentMonth={currentMonth} />
       </section>
 
       <section>

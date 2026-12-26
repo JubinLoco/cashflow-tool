@@ -36,7 +36,15 @@ function compactSEK(n: number): string {
   return `${sign}${abs.toFixed(0)}`;
 }
 
-export default function BalanceChart({ points, thresholds }: { points: Point[]; thresholds: Thresholds }) {
+export default function BalanceChart({
+  points,
+  thresholds,
+  highlight,
+}: {
+  points: Point[];
+  thresholds: Thresholds;
+  highlight?: { from: string; to: string; label: string }; // the dates shown in the calendar
+}) {
   const [hoverIndex, setHoverIndex] = useState<number | null>(null);
   const [showTable, setShowTable] = useState(false);
   const svgRef = useRef<SVGSVGElement>(null);
@@ -73,6 +81,25 @@ export default function BalanceChart({ points, thresholds }: { points: Point[]; 
     }
     return lines;
   }, [thresholds, yScale]);
+
+  // Where the highlighted dates sit on the x axis. A point covers one day (90-day view) or
+  // seven (12-month view), and is drawn in the middle of what it covers.
+  const band = (() => {
+    if (!highlight || points.length < 2) return null;
+    const days = (date: string) => (Date.parse(date) - Date.parse(points[0].date)) / 86_400_000;
+    const step = days(points[1].date);
+    const position = (day: number) => (day - (step - 1) / 2) / step;
+    const from = position(days(highlight.from)) - 0.5 / step;
+    const to = position(days(highlight.to)) + 0.5 / step;
+    const first = -0.5;
+    const last = points.length - 0.5;
+    if (to <= first) return { outside: "before" as const };
+    if (from >= last) return { outside: "after" as const };
+    const clamp = (x: number) => Math.max(PAD_LEFT, Math.min(WIDTH - PAD_RIGHT, x));
+    const x1 = clamp(xScale(Math.max(from, first)));
+    const x2 = clamp(xScale(Math.min(to, last)));
+    return { x: x1, width: Math.max(3, x2 - x1) };
+  })();
 
   function handleMouseMove(e: React.MouseEvent<SVGSVGElement>) {
     const svg = svgRef.current;
@@ -124,6 +151,15 @@ export default function BalanceChart({ points, thresholds }: { points: Point[]; 
           {showTable ? "Show chart" : "Show table"}
         </button>
       </div>
+
+      {highlight && !showTable && band && (
+        <p className="text-xs mb-1 flex items-center gap-1.5" style={{ color: "var(--text-secondary)" }}>
+          <span className="inline-block h-3 w-3 rounded-sm" style={{ background: "var(--series-1)", opacity: 0.35 }} />
+          {"outside" in band
+            ? `The calendar week (${highlight.label}) is ${band.outside === "before" ? "before" : "after"} this chart.`
+            : `Shaded: the calendar week, ${highlight.label}`}
+        </p>
+      )}
 
       {showTable ? (
         <div className="max-h-80 overflow-y-auto text-sm">
@@ -195,6 +231,16 @@ export default function BalanceChart({ points, thresholds }: { points: Point[]; 
               fill="var(--status-warning)"
               opacity={0.1}
             />
+
+            {/* The week shown in the calendar */}
+            {band && !("outside" in band) && (
+              <g>
+                <rect x={band.x} y={PAD_TOP} width={band.width} height={HEIGHT - PAD_TOP - PAD_BOTTOM} fill="var(--series-1)" opacity={0.18} />
+                {[band.x, band.x + band.width].map((edge) => (
+                  <line key={edge} x1={edge} x2={edge} y1={PAD_TOP} y2={HEIGHT - PAD_BOTTOM} stroke="var(--series-1)" strokeWidth={1} />
+                ))}
+              </g>
+            )}
 
             {/* Gridlines + y ticks */}
             {[minY, (minY + maxY) / 2, maxY].map((v, i) => (
