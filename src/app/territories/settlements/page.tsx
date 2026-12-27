@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import provincesGeojson from "@/data/territories/provinces.geojson.json";
 import competitorsData from "@/data/territories/competitors.json";
-import { classifyAllSettlements, type MonthlyHistoryMap } from "@/lib/territories/classifySettlements";
+import { classifyAllSettlements, type ClassifiedSettlement, type MonthlyHistoryMap } from "@/lib/territories/classifySettlements";
 import { DEFAULT_GAME_CONFIG, tierLabel, type GameConfig, type Prospect, type TierRule } from "@/lib/territories/tiers";
 import type { CompetitorRoster, ProvincesGeoJSON, Settlement } from "@/lib/territories/types";
 import type { SettlementsResult } from "@/lib/territories/settlementFinancials";
@@ -14,6 +14,47 @@ const roster = competitorsData as CompetitorRoster;
 
 function formatSEK(n: number) {
   return `${Math.round(n).toLocaleString("sv-SE")} SEK`;
+}
+
+const SETTLEMENT_COLUMNS = [
+  { key: "name", label: "Name" },
+  { key: "province", label: "Province" },
+  { key: "turnover", label: "Turnover (12mo)" },
+  { key: "monthly", label: "Current monthly" },
+  { key: "margin", label: "Margin" },
+  { key: "tier", label: "Tier" },
+] as const;
+
+type SortKey = (typeof SETTLEMENT_COLUMNS)[number]["key"];
+
+/** Returns a sorted copy. Rows with no value in the sorted column stay at the bottom in both directions. */
+function sortSettlements(rows: ClassifiedSettlement[], key: SortKey, ascending: boolean, tierRules: TierRule[]) {
+  // A lower rule order means a bigger tier, so negate it: ascending then runs small to big, like the numbers.
+  const tierSize = new Map(tierRules.map((r) => [r.id, -r.order]));
+  const valueOf = (s: ClassifiedSettlement): string | number | null => {
+    switch (key) {
+      case "name":
+        return s.name.trim(); // some Fortnox names start with a space
+      case "province":
+        return s.province || null; // blank for some customers
+      case "turnover":
+        return s.trailing12moTurnover;
+      case "monthly":
+        return s.currentMonthlyTurnover;
+      case "margin":
+        return s.marginPct ?? null;
+      case "tier":
+        return tierSize.get(s.classification.tier) ?? null;
+    }
+  };
+  return [...rows].sort((a, b) => {
+    const x = valueOf(a);
+    const y = valueOf(b);
+    if (x == null || y == null) return Number(x == null) - Number(y == null);
+    const diff = typeof x === "string" ? x.localeCompare(String(y), "sv") : x - Number(y);
+    // Ties (same province or tier) read best biggest-first.
+    return (ascending ? diff : -diff) || b.trailing12moTurnover - a.trailing12moTurnover;
+  });
 }
 
 export default function TerritoriesSettlementsPage() {
@@ -80,6 +121,21 @@ export default function TerritoriesSettlementsPage() {
   }
 
   const classified = useMemo(() => classifyAllSettlements(settlements, history, config), [settlements, history, config]);
+
+  const [sort, setSort] = useState<{ key: SortKey; ascending: boolean } | null>(null);
+  const sortedSettlements = useMemo(
+    () => (sort ? sortSettlements(classified, sort.key, sort.ascending, config.tierRules) : classified),
+    [classified, sort, config.tierRules],
+  );
+
+  function sortBy(key: SortKey) {
+    // First click: text A–Z, numbers and tiers biggest first. Click again to reverse.
+    setSort((current) =>
+      current?.key === key
+        ? { key, ascending: !current.ascending }
+        : { key, ascending: key === "name" || key === "province" },
+    );
+  }
 
   function updateDraftRule(index: number, patch: Partial<TierRule>) {
     setDraftRules((rules) => rules.map((r, i) => (i === index ? { ...r, ...patch } : r)));
@@ -352,23 +408,39 @@ export default function TerritoriesSettlementsPage() {
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b border-[var(--panel-border)] text-left text-[var(--text-secondary)]">
-                <th className="p-2 font-medium">Name</th>
-                <th className="p-2 font-medium">Province</th>
-                <th className="p-2 font-medium">Turnover (12mo)</th>
-                <th className="p-2 font-medium">Current monthly</th>
-                <th className="p-2 font-medium">Margin</th>
-                <th className="p-2 font-medium">Tier</th>
+                {SETTLEMENT_COLUMNS.map((column) => {
+                  const active = sort?.key === column.key;
+                  return (
+                    <th
+                      key={column.key}
+                      className="p-2 font-medium"
+                      aria-sort={active ? (sort.ascending ? "ascending" : "descending") : undefined}
+                    >
+                      <button
+                        onClick={() => sortBy(column.key)}
+                        className={`flex items-center gap-1 text-left font-medium cursor-pointer hover:text-[var(--text-primary)] ${
+                          active ? "text-[var(--text-primary)]" : ""
+                        }`}
+                      >
+                        {column.label}
+                        <span aria-hidden className={`text-[10px] ${active ? "" : "opacity-40"}`}>
+                          {active ? (sort.ascending ? "▲" : "▼") : "↕"}
+                        </span>
+                      </button>
+                    </th>
+                  );
+                })}
                 <th className="p-2 font-medium"></th>
               </tr>
             </thead>
             <tbody>
-              {classified.map((s) => (
+              {sortedSettlements.map((s) => (
                 <tr key={s.customerNumber} className="border-b border-[var(--panel-border)] last:border-0 align-top">
                   <td className="p-2 text-[var(--text-primary)]">{s.name}</td>
-                  <td className="p-2 text-[var(--text-secondary)]">{s.province ?? "—"}</td>
+                  <td className="p-2 text-[var(--text-secondary)]">{s.province || "—"}</td>
                   <td className="p-2 text-[var(--text-secondary)]">{formatSEK(s.trailing12moTurnover)}</td>
                   <td className="p-2 text-[var(--text-secondary)]">{formatSEK(s.currentMonthlyTurnover)}</td>
-                  <td className="p-2 text-[var(--text-secondary)]">{s.marginPct != null ? `${s.marginPct}%` : "—"}</td>
+                  <td className="p-2 text-[var(--text-secondary)]">{s.marginPct != null ? `${s.marginPct.toFixed(1)}%` : "—"}</td>
                   <td className="p-2">
                     <span className="text-[var(--text-primary)]">{tierLabel(s.classification.tier, config.tierRules)}</span>
                     {s.classification.isOverridden && (
